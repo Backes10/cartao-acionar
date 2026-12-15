@@ -1,0 +1,3 @@
+# O script do servidor roda no Linux. Com CRLF (o padrão do git no Windows)
+# o bash quebra na primeira linha com "$'\r': command not found".
+*.sh text eol=lf

@@ -129,29 +129,38 @@ pela mão: menu do navegador → Configurações do site → o endereço → Exc
 
 ## Como publicar
 
+**O push no `main` é o botão de publicar.** O servidor da Acionar confere o GitHub a cada 5
+minutos e, havendo commit novo, copia a pasta `docs/` para o ar sozinho
+(`servidor/cartao-acionar-atualizar.sh`, rodando no Cron do Hestia). Então:
+
 ```bash
 python build.py
 ```
 
-Ele gera três coisas, e recusa o build quando algo está errado (tabela abaixo):
+```bash
+git add -A && git commit -m "o que mudou" && git push
+```
 
-- `dist/cartao-acionar-site-vNN.zip` — **o que vai para o servidor da Acionar.** Manda o zip
-  para quem administra o servidor, que o extrai por cima, dentro do `public_html` do
-  subdomínio. Nada mais muda lá: nem Hestia, nem Cloudflare. Ver
-  `servidor/INSTALACAO-HESTIA.md`, seção *Atualizações*.
-- `docs/` — o mesmo site, que o GitHub Pages serve. Precisa ir junto no commit.
+Em até 5 minutos está em `https://cartao.acionarseguros.com.br/`, e os vendedores veem a faixa
+*"Tem versão nova do app — Recarregar"*. O mesmo push atualiza a cópia do GitHub Pages.
+
+O servidor **recusa** publicar, e o site fica como estava, quando o `app.js` grava outro
+endereço no cartão, quando as versões do `sw.js` e do `app.js` divergem, ou quando aparece um
+tipo de arquivo fora do previsto. O motivo fica em `~/.cartao-acionar/registro.log`, na conta
+do servidor. **Para desfazer uma versão ruim, publique uma nova (v65) com o código anterior.**
+Não volte o número da versão.
+
+O `build.py` gera três coisas:
+
+- `docs/` — o site pronto. É dele que o servidor e o GitHub Pages publicam, por isso vai no commit.
+- `dist/cartao-acionar-site-vNN.zip` — o mesmo site num zip, para instalar à mão, sem o GitHub
+  (ver `servidor/INSTALACAO-HESTIA.md`).
 - `dist/cartao-acionar.html` — o arquivo único (ver *No ar*).
 
 **Trocou um logo ou um ícone?** Dê **outro nome** ao arquivo. O Hestia manda o navegador
 guardar imagem por dez anos, e o cliente que abriu o link uma vez não veria a troca. Os `.js`
 e `.css` não têm esse problema: o build carimba `?v=` em todos eles, no app e nas páginas
 `t/` e `a/`.
-
-Para a cópia do GitHub Pages, depois do build:
-
-```bash
-git add -A && git commit -m "o que mudou" && git push
-```
 
 O `build.py` faz mais do que copiar — ele recusa o build quando algo está errado:
 
@@ -162,8 +171,9 @@ O `build.py` faz mais do que copiar — ele recusa o build quando algo está err
 | extensão fora da lista (PDF, zip…) | já foram para o ar 4,3 MB de PDFs de origem, provável causa do estouro de crédito da hospedagem |
 | `docs/` acima de 2 MB | algo grande entrou sem ninguém perceber |
 | `index.html` sem o carimbo `?v=` | HTML e JavaScript poderiam vir de versões diferentes |
+| app mudou e a versão é a mesma já publicada (`origin/main`) | o celular revalidaria o HTML e manteria o JavaScript do mesmo carimbo: HTML novo com JS velho. Telefone em `data/` não conta, esse não pede versão nova |
 
-O Pages leva de 30 s a 2 min para publicar. Para confirmar que subiu, em cada endereço:
+O servidor da Acionar leva até 5 minutos, e o Pages de 30 s a 2 min. Para confirmar que subiu, em cada endereço:
 
 ```bash
 curl -s https://cartao.acionarseguros.com.br/app.js | grep VERSAO_APP
@@ -341,7 +351,7 @@ No seguro residencial e empresarial, use o campo de endereço só com bairro e c
 | `sw.js` `manifest.webmanifest` | fazem funcionar offline e instalar como app |
 | `build.py` | gera `docs/` (o site) e `dist/` (o arquivo único) |
 | `docs/` | o site pronto. Gerado, mas vai no commit — é de lá que o Pages serve. O `build.py` também o empacota em `dist/cartao-acionar-site-vNN.zip` para o servidor da Acionar. |
-| `servidor/` | o passo a passo de instalação no servidor da Acionar (Hestia CP + Cloudflare). **Não** vai para o ar. |
+| `servidor/` | o passo a passo de instalação no servidor da Acionar (Hestia CP + Cloudflare) e o script que o Cron de lá roda para publicar cada push. **Não** vai para o ar. |
 | `fontes/` | material de origem e o **PDF do manual do cadastro**. Ignorada pelo git. |
 | `PLANO.md` | o plano completo, com as decisões e o que vem nas próximas fases |
 

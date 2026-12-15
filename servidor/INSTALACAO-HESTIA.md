@@ -9,7 +9,8 @@
 ## O que é, em uma frase
 
 Um site **estático**: HTML, CSS, JavaScript, JSON e PNG, cerca de 1 MB ao todo. **Não usa PHP,
-banco de dados, e-mail nem cron.** O servidor só entrega arquivos. Nenhum dado de cliente
+banco de dados nem e-mail.** O servidor só entrega arquivos. O único extra é uma tarefa no Cron
+que busca as versões novas no GitHub (passo 6), para você não ser acionado a cada correção. Nenhum dado de cliente
 chega ao servidor: o app roda inteiro no celular do vendedor e guarda o que precisa ali mesmo.
 
 ## A resposta curta: subdomínio, não pasta
@@ -56,6 +57,7 @@ A pasta funcionaria tecnicamente, mas eu não recomendo.
 | Hestia → domínio → SSL | certificado | Let's Encrypt ou Certificado de Origem do Cloudflare |
 | Hestia → domínio → SSL | redirecionamento | HTTPS automático **ligado** |
 | `public_html` do subdomínio | arquivos | conteúdo do `cartao-acionar-site-v63.zip`, com `index.html` direto na raiz |
+| Hestia → Cron | atualização automática | `bash /home/USUARIO/cartao-acionar-atualizar.sh` a cada 5 minutos |
 
 O passo a passo de cada item vem a seguir.
 
@@ -185,6 +187,62 @@ public_html/
 ├── c/  telefones/   (redirecionamentos)
 ```
 
+### 6. Atualização automática pelo GitHub
+
+Com isto você **não precisa mais ser acionado** a cada correção. O código do app está num
+repositório público do GitHub ([Backes10/cartao-acionar](https://github.com/Backes10/cartao-acionar)),
+e a pasta `docs/` dele é o site pronto. Uma tarefa no Cron confere a cada 5 minutos se há versão
+nova e, havendo, copia para o `public_html`.
+
+**a) O script.** Vai junto com este PDF: `cartao-acionar-atualizar.sh`. Coloque-o na pasta do
+usuário dono do domínio, **fora** do `public_html`:
+
+```
+/home/USUARIO/cartao-acionar-atualizar.sh
+```
+
+Pelo gerenciador de arquivos do Hestia, ou por SSH, direto do repositório:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Backes10/cartao-acionar/main/servidor/cartao-acionar-atualizar.sh \
+  -o /home/USUARIO/cartao-acionar-atualizar.sh
+```
+
+Não precisa editar nada: ele descobre a pasta do site pelo usuário que o executa
+(`~/web/cartao.acionarseguros.com.br/public_html`). Ele é curto e comentado. Vale a leitura.
+
+**b) A tarefa.** **Cron → Add Cron Job**, logado como o usuário dono do domínio:
+
+- Command: `bash /home/USUARIO/cartao-acionar-atualizar.sh`
+- Minute: `*/5`, e Hour, Day, Month e Day of week: `*`
+
+**c) Conferir.** Depois de 5 minutos:
+
+```bash
+cat /home/USUARIO/.cartao-acionar/ultima-checagem
+```
+
+Esperado: `publicado <commit>: versão v63` ou `em dia com o commit <commit>`. O histórico de
+publicações fica em `/home/USUARIO/.cartao-acionar/registro.log`.
+
+**O que ele faz e o que não faz:**
+
+- só baixa arquivos do repositório e copia para o `public_html`. **Não executa nada** do que
+  baixa, não apaga arquivo e não mexe fora dessa pasta;
+- **confere antes de publicar**, e se algo estiver fora do previsto, não publica e anota o
+  motivo no `registro.log`: o endereço gravado no app tem de ser
+  `https://cartao.acionarseguros.com.br/`, as versões têm de bater, e só entram os tipos de
+  arquivo do site (nada de `.php`, `.sh` ou outro);
+- troca cada arquivo de uma vez, na mesma ordem segura do zip, e só os que mudaram;
+- consulta o GitHub com uma requisição de 40 bytes. Só baixa o pacote (cerca de 1,5 MB) quando há
+  versão nova.
+
+> **Se o bash reclamar de `$'\r': command not found`,** o arquivo ganhou quebras de linha do
+> Windows no caminho. Corrige com `sed -i 's/\r$//' /home/USUARIO/cartao-acionar-atualizar.sh`.
+>
+> **Se o usuário não puder rodar Cron**, a mesma tarefa funciona no Cron do root:
+> `*/5 * * * * runuser -u USUARIO -- bash /home/USUARIO/cartao-acionar-atualizar.sh`
+
 ---
 
 ## Conferência (5 minutos)
@@ -222,21 +280,14 @@ Tudo certo? Me avise. Eu confiro pelo celular e libero para a Acionar.
 
 ## Atualizações depois de instalado
 
-Cada versão nova chega como outro zip (`cartao-acionar-site-v64.zip` e assim por diante).
-Para publicar, **extraia por cima, no mesmo `public_html`**, substituindo os arquivos. Não muda
-nada no Cloudflare nem no Hestia, e não precisa limpar cache. Os vendedores veem uma faixa
-"Tem versão nova do app: Recarregar" na próxima vez que abrirem.
+**Com o passo 6 configurado, nada.** Eu publico no GitHub, e em até 5 minutos o servidor está
+na versão nova. Os vendedores veem uma faixa *"Tem versão nova do app: Recarregar"* na próxima
+vez que abrirem o app. Não muda nada no Cloudflare nem no Hestia, e não precisa limpar cache.
 
-**Extraia o zip, em vez de enviar arquivo por arquivo.** O site continua no ar durante a troca,
-e o zip já vem na ordem segura: primeiro os arquivos que as páginas pedem, depois as páginas
-(`.html`) e o `sw.js` por último. Se precisar mandar arquivos soltos por FTP, siga a mesma
-ordem.
-
-Correção de telefone de seguradora costuma ser um arquivo só: `data/seguradoras.json`.
-
-**Se preferir não ser acionado a cada atualização:** crie uma conta FTP restrita a este
-domínio (Edit do domínio → *Additional FTP accounts*, apontando para `public_html`) e me passe
-o acesso. Eu mesmo publico, e ela não alcança o WordPress nem nada além desta pasta.
+**Sem o passo 6**, cada versão chega como outro zip (`cartao-acionar-site-v64.zip` e assim
+por diante), para extrair por cima, no mesmo `public_html`. **Extraia o zip, em vez de enviar
+arquivo por arquivo:** o zip já vem na ordem segura (primeiro os arquivos que as páginas pedem,
+depois as páginas `.html` e o `sw.js` por último).
 
 ---
 
@@ -245,6 +296,8 @@ o acesso. Eu mesmo publico, e ela não alcança o WordPress nem nada além desta
 - **Não instalar dentro do WordPress**, nem numa pasta do domínio principal.
 - **Não proteger com senha.** Os clientes abrem `/t/` e os conhecidos abrem `/a/`, sem login.
 - **Não ligar "Cache Everything", APO nem Rocket Loader para este host.**
+- **Não editar arquivo do site direto no servidor.** A próxima atualização sobrescreve. Correção
+  vai pelo repositório.
 - **Não mudar o nome do subdomínio depois de a Acionar começar a usar.** O endereço vai
   gravado no QR das imagens enviadas, e elas não podem ser corrigidas.
 

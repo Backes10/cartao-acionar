@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import zipfile
 
 RAIZ = os.path.dirname(os.path.abspath(__file__))
@@ -288,6 +289,45 @@ v_app = v_app.group(1) if v_app else '?'
 if v_sw != v_app:
     raise SystemExit('ERRO: sw.js=%s e app.js=%s divergem. O diagnostico vai acusar '
                      'aparelho desatualizado num aparelho recem-atualizado.' % (v_sw, v_app))
+
+# ---- versao esquecida ----
+# O servidor da Acionar publica sozinho o docs/ de cada push (ver
+# servidor/cartao-acionar-atualizar.sh). Mudar o app SEM subir a versao e o
+# pior que pode ir para o ar: o service worker trata app.js?v=v63 como
+# imutavel, entao o celular revalida o index.html, recebe o HTML novo, e
+# continua com o JavaScript velho do mesmo carimbo. HTML novo rodando JS velho
+# derruba o app sem mensagem nenhuma.
+# A comparacao e com o que ja foi publicado (origin/main), e nao com o docs/
+# anterior: assim da para refazer o build quantas vezes quiser enquanto a
+# versao nova ainda nao subiu. data/ fica de fora porque vai sempre pela rede,
+# e trocar telefone de seguradora nao pede versao nova.
+def publicado(rel):
+    try:
+        r = subprocess.run(['git', 'show', 'origin/main:docs/' + rel], cwd=RAIZ,
+                           capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.replace(b'\r\n', b'\n') if r.returncode == 0 else None
+
+
+sw_publicado = publicado('sw.js')
+v_publicada = re.search(rb"VERSAO\s*=\s*'acionar-(v[\w.]+)'", sw_publicado or b'')
+if v_publicada and v_publicada.group(1).decode() == v_app:
+    mudaram = []
+    for rel in sorted(esperados):
+        if rel.startswith('data/') or rel == 'CNAME':
+            continue
+        with open(os.path.join(site, rel), 'rb') as f:
+            agora = f.read().replace(b'\r\n', b'\n')
+        if publicado(rel) != agora:
+            mudaram.append(rel)
+    if mudaram:
+        raise SystemExit(
+            'ERRO: o app mudou e a versao continua %s, a mesma que ja esta publicada.\n'
+            '       Mudaram: %s\n'
+            '       Suba VERSAO em sw.js e VERSAO_APP em app.js (os dois iguais) e rode de novo.\n'
+            '       Sem isso os celulares ficam com o HTML novo e o JavaScript velho.'
+            % (v_app, ', '.join(mudaram)))
 
 # ---- pacote para o servidor proprio (Hestia) ----
 # O conteudo de docs/ num zip, com index.html na raiz do zip: extraido dentro
