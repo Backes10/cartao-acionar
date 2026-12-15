@@ -26,7 +26,7 @@ const el = (id) => document.getElementById(id);
  *  uma mensagem e de um `textContent`. Filtrar aqui é o que garante que nada
  *  além de código chegue nos dois lugares. */
 function lerCodigo() {
-  const bruto = decodeURIComponent((location.hash || '').replace(/^#/, '').trim());
+  const bruto = decodificar((location.hash || '').replace(/^#/, '').trim());
   return bruto.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 12);
 }
 

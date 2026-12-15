@@ -26,8 +26,33 @@ const PREFIXOS_CENTRAL = /^(3003|3004|4002|4003|4004|4020|4062)\d{4}$/;
 /** O número é código de central, com ou sem o DDD que a empresa escreve na
  *  frente? Serve tanto para a discagem quanto para o editor avisar. */
 function pareceCodigoCurto(bruto) {
-  const d = String(bruto || '').replace(/\D/g, '');
+  const d = semPais(String(bruto || '').replace(/\D/g, ''));
   return PREFIXOS_CENTRAL.test(d.length === 10 ? d.slice(2) : d);
+}
+
+/** Tira o 55 do país de um número que veio com ele ("+55 11 4004-5423").
+ *
+ *  Sem isto o número com +55 escapava da regra das centrais: com 12 dígitos ele
+ *  não casava com o "DDD + central" e saía "+551140045423", o fixo de outra
+ *  pessoa que o comentário de telParaDiscagem conta. Só mexe em 12 ou 13
+ *  dígitos começando por 55, que é o único formato em que o 55 é o país. */
+function semPais(d) {
+  return (d.length === 12 || d.length === 13) && d.startsWith('55') ? d.slice(2) : d;
+}
+
+/** decodeURIComponent que não derruba a página.
+ *
+ *  O endereço vem de link que pode chegar truncado ou editado à mão, e um "%"
+ *  solto faz o decodeURIComponent lançar URIError. Nas páginas t/ e a/ isso
+ *  parava tudo antes de qualquer conteúdo: a do link ficava em "Carregando…"
+ *  sem mostrar nem o telefone da corretora. Sem decodificar, devolve o texto
+ *  como veio, e a página segue para o caminho de "não encontrei". */
+function decodificar(texto) {
+  try {
+    return decodeURIComponent(texto);
+  } catch (_) {
+    return texto;
+  }
 }
 
 /** Formato que o discador do aparelho consegue usar.
@@ -50,7 +75,9 @@ function telParaDiscagem(bruto) {
   // fixo de São Paulo que pertence a OUTRA PESSOA. Num teste real ela apareceu
   // no contato do cliente com nome e foto. O DDD sai fora porque 4004 não é
   // discado com DDD em lugar nenhum do país.
-  if (d.length === 10 && PREFIXOS_CENTRAL.test(d.slice(2))) return d.slice(2);
+  // Vale também com o +55 na frente, que é como alguns sites escrevem.
+  const nacional = semPais(d);
+  if (nacional.length === 10 && PREFIXOS_CENTRAL.test(nacional.slice(2))) return nacional.slice(2);
   if (d.length <= 5) return d;
   if (d.length === 10 || d.length === 11) return '+55' + d;
   if ((d.length === 12 || d.length === 13) && d.startsWith('55')) return '+' + d;

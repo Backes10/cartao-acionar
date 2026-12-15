@@ -29,7 +29,7 @@ const el = (id) => document.getElementById(id);
  *  A forma antiga (base64 com barras verticais) continua sendo aceita, para não
  *  quebrar link que já tenha sido enviado. */
 function lerEndereco() {
-  const bruto = decodeURIComponent((location.hash || '').replace(/^#/, '').trim());
+  const bruto = decodificar((location.hash || '').replace(/^#/, '').trim());
   if (!bruto) return null;
   // Sem a bandeira /i de propósito: id de seguradora é sempre minúsculo (o
   // cadastro gera com toLowerCase), e base64 tem maiúsculas. Com /i, um

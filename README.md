@@ -56,11 +56,20 @@ cd fontes && python figuras.py figuras && python tutorial.py figuras Como-cadast
 
 ## No ar
 
-**https://backes10.github.io/cartao-acionar/**
+**Endereço definitivo: https://cartao.acionarseguros.com.br/**, no servidor da Acionar
+(Hestia CP, atrás do Cloudflare). É esse endereço que vai gravado no link e no QR do cartão,
+e ele vem de `RAIZ_PUBLICA` em `app.js`. O passo a passo para o administrador do servidor
+está em [`servidor/INSTALACAO-HESTIA.md`](servidor/INSTALACAO-HESTIA.md), com a escolha de
+subdomínio em vez de pasta do WordPress explicada.
 
-É a versão completa, servida pelo GitHub Pages a partir da pasta `docs/`. Funciona
-offline, instala como app e é dela que sai o link que o cliente recebe
-(`/t/#seguradora`).
+Até o servidor ficar pronto, a cópia de teste continua em
+**https://backes10.github.io/cartao-acionar/**, servida pelo GitHub Pages a partir da pasta
+`docs/`. A partir da v63 ela também grava o endereço novo, e por isso mostra nas pendências o aviso de que está
+aberta num endereço diferente do que grava. **Não mande cartão para cliente antes de o
+endereço novo estar no ar e conferido**: o QR fica congelado na imagem.
+
+O que muda de endereço não vem junto: configuração e histórico ficam guardados por endereço,
+no navegador. No celular, abra o endereço novo, instale de novo e refaça o ⚙.
 
 `python build.py` também gera `dist/cartao-acionar.html`, o app inteiro num arquivo só,
 para hospedagem que aceita um arquivo apenas. Essa versão **não** funciona offline nem
@@ -120,12 +129,25 @@ pela mão: menu do navegador → Configurações do site → o endereço → Exc
 
 ## Como publicar
 
-O site no ar é o **GitHub Pages servindo a pasta `docs/`** do `main`. Editar o código não
-publica nada: `docs/` é gerado pelo `build.py` e precisa ir junto no commit.
-
 ```bash
 python build.py
 ```
+
+Ele gera três coisas, e recusa o build quando algo está errado (tabela abaixo):
+
+- `dist/cartao-acionar-site-vNN.zip` — **o que vai para o servidor da Acionar.** Manda o zip
+  para quem administra o servidor, que o extrai por cima, dentro do `public_html` do
+  subdomínio. Nada mais muda lá: nem Hestia, nem Cloudflare. Ver
+  `servidor/INSTALACAO-HESTIA.md`, seção *Atualizações*.
+- `docs/` — o mesmo site, que o GitHub Pages serve. Precisa ir junto no commit.
+- `dist/cartao-acionar.html` — o arquivo único (ver *No ar*).
+
+**Trocou um logo ou um ícone?** Dê **outro nome** ao arquivo. O Hestia manda o navegador
+guardar imagem por dez anos, e o cliente que abriu o link uma vez não veria a troca. Os `.js`
+e `.css` não têm esse problema: o build carimba `?v=` em todos eles, no app e nas páginas
+`t/` e `a/`.
+
+Para a cópia do GitHub Pages, depois do build:
 
 ```bash
 git add -A && git commit -m "o que mudou" && git push
@@ -141,14 +163,18 @@ O `build.py` faz mais do que copiar — ele recusa o build quando algo está err
 | `docs/` acima de 2 MB | algo grande entrou sem ninguém perceber |
 | `index.html` sem o carimbo `?v=` | HTML e JavaScript poderiam vir de versões diferentes |
 
-O Pages leva de 30 s a 2 min para publicar. Para confirmar que subiu:
+O Pages leva de 30 s a 2 min para publicar. Para confirmar que subiu, em cada endereço:
+
+```bash
+curl -s https://cartao.acionarseguros.com.br/app.js | grep VERSAO_APP
+```
 
 ```bash
 curl -s https://backes10.github.io/cartao-acionar/app.js | grep VERSAO_APP
 ```
 
 No celular: **iPhone** Safari → Compartilhar → *Adicionar à Tela de Início*;
-**Android** Chrome → menu → *Instalar app*. Precisa de HTTPS (o Pages já dá) para
+**Android** Chrome → menu → *Instalar app*. Precisa de HTTPS (o Pages e o Cloudflare já dão) para
 funcionar offline e para o botão de enviar anexar os arquivos.
 
 ### Rodar no computador para testar
@@ -314,7 +340,8 @@ No seguro residencial e empresarial, use o campo de endereço só com bairro e c
 | `assets/` | logo, ícones e os logos das seguradoras |
 | `sw.js` `manifest.webmanifest` | fazem funcionar offline e instalar como app |
 | `build.py` | gera `docs/` (o site) e `dist/` (o arquivo único) |
-| `docs/` | **o que está no ar.** Gerado, mas vai no commit — é de lá que o Pages serve. |
+| `docs/` | o site pronto. Gerado, mas vai no commit — é de lá que o Pages serve. O `build.py` também o empacota em `dist/cartao-acionar-site-vNN.zip` para o servidor da Acionar. |
+| `servidor/` | o passo a passo de instalação no servidor da Acionar (Hestia CP + Cloudflare). **Não** vai para o ar. |
 | `fontes/` | material de origem e o **PDF do manual do cadastro**. Ignorada pelo git. |
 | `PLANO.md` | o plano completo, com as decisões e o que vem nas próximas fases |
 

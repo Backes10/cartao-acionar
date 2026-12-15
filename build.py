@@ -9,6 +9,11 @@ todos embutidos.
 
 Sai em dist/cartao-acionar.html
 
+Gera tambem:
+  docs/                               o site, que o GitHub Pages serve
+  dist/cartao-acionar-site-vNN.zip    o mesmo site num zip, para o servidor
+                                      da Acionar (ver servidor/INSTALACAO-HESTIA.md)
+
 O que o arquivo unico NAO tem: service worker e manifest, ou seja, nao funciona
 offline e nao instala como app de verdade. Para producao use a pasta completa
 numa hospedagem estatica com HTTPS. Veja o README.
@@ -19,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import zipfile
 
 RAIZ = os.path.dirname(os.path.abspath(__file__))
 
@@ -219,6 +225,42 @@ if html_site == antes:
 with open(alvo_html, 'w', encoding='utf-8') as f:
     f.write(html_site)
 
+# O service worker guarda a casca no install pelos MESMOS enderecos que o HTML
+# pede. Sem carimbo aqui, ele guardaria "app.js" e o HTML pediria
+# "app.js?v=v63": o sw.js trata endereco carimbado como imutavel e procura o
+# endereco exato, entao precisa te-lo no cache. E o install passa a buscar um
+# endereco que nenhum cache (Cloudflare, navegador) viu ainda.
+alvo_sw = os.path.join(site, 'sw.js')
+with open(alvo_sw, encoding='utf-8') as f:
+    texto_sw = f.read()
+for nome in ('styles.css', 'comum.js', 'qr.js', 'app.js'):
+    trecho = "  '%s'" % nome
+    if texto_sw.count(trecho) != 1:
+        raise SystemExit('ERRO: esperava achar %s uma vez na CASCA do sw.js para carimbar.' % nome)
+    texto_sw = texto_sw.replace(trecho, "  '%s?v=%s'" % (nome, carimbo))
+with open(alvo_sw, 'w', encoding='utf-8') as f:
+    f.write(texto_sw)
+
+# As paginas que o cliente e o conhecido abrem (t/ e a/) precisam do mesmo
+# carimbo, e mais do que o app: nelas nao ha service worker. O Hestia manda
+# `expires max` (dez anos) em todo .js, .css e imagem, entao quem abriu o link
+# uma vez ficaria com o pagina.js daquele dia para sempre, ao lado de um
+# HTML e de um JSON novos. Com ?v= cada versao e um endereco diferente.
+for pagina, trocas in (
+        ('t/index.html', ('src="../comum.js"', 'src="pagina.js"', 'href="pagina.css"')),
+        ('a/index.html', ('src="../comum.js"', 'src="pagina.js"', 'href="../t/pagina.css"'))):
+    alvo = os.path.join(site, pagina)
+    with open(alvo, encoding='utf-8') as f:
+        texto = f.read()
+    for trecho in trocas:
+        if texto.count(trecho) != 1:
+            raise SystemExit('ERRO: esperava achar %s uma vez em %s para carimbar a versao.'
+                             % (trecho, pagina))
+        atributo, endereco = trecho[:-1].split('="')
+        texto = texto.replace(trecho, '%s="%s?v=%s"' % (atributo, endereco, carimbo))
+    with open(alvo, 'w', encoding='utf-8') as f:
+        f.write(texto)
+
 # Sobra de build anterior nao pode ir para o ar sem ninguem ver.
 sobrando = []
 for pasta, _, arquivos in os.walk(site):
@@ -247,8 +289,38 @@ if v_sw != v_app:
     raise SystemExit('ERRO: sw.js=%s e app.js=%s divergem. O diagnostico vai acusar '
                      'aparelho desatualizado num aparelho recem-atualizado.' % (v_sw, v_app))
 
+# ---- pacote para o servidor proprio (Hestia) ----
+# O conteudo de docs/ num zip, com index.html na raiz do zip: extraido dentro
+# do public_html do subdominio, o site fica no lugar certo. E isto que se manda
+# a cada versao nova. O CNAME fica de fora porque so o GitHub Pages o le.
+# Passo a passo do servidor: servidor/INSTALACAO-HESTIA.md
+#
+# A ORDEM dentro do zip importa, porque quem extrai grava na ordem do zip e o
+# site esta no ar enquanto isso. Primeiro tudo o que o HTML pede, depois os
+# HTML, e o sw.js por ultimo. HTML novo antes do styles.css novo deixaria
+# alguem receber o CSS velho sob o endereco ?v= novo, e o servidor manda
+# guardar .css por dez anos. E sw.js novo antes do HTML novo faria o service
+# worker novo guardar o index.html velho no cache da versao nova.
+def ordem_no_zip(rel):
+    if rel == 'sw.js':
+        return (2, rel)
+    if rel.endswith('.html'):
+        return (1, rel)
+    return (0, rel)
+
+raiz_publica = re.search(r"RAIZ_PUBLICA\s*=\s*'([^']+)'", js)
+raiz_publica = raiz_publica.group(1) if raiz_publica else '?'
+pacote = os.path.join(saida_dir, 'cartao-acionar-site-%s.zip' % v_app)
+with zipfile.ZipFile(pacote, 'w', zipfile.ZIP_DEFLATED) as z:
+    for rel in sorted(esperados, key=ordem_no_zip):
+        if rel != 'CNAME':
+            z.write(os.path.join(site, rel), rel)
+
 kb = os.path.getsize(saida) / 1024
 print('gerado: %s  (%.0f KB)' % (os.path.relpath(saida, RAIZ), kb))
+print('pacote do servidor: %s  (%.0f KB)'
+      % (os.path.relpath(pacote, RAIZ), os.path.getsize(pacote) / 1024))
+print('  endereco gravado no cartao e no QR: %s' % raiz_publica)
 print('pasta do site: %s' % os.path.relpath(site, RAIZ))
 print('  versao sw.js=%s  app.js=%s  %s' % (v_sw, v_app, 'ok' if v_sw == v_app else '<<< DIVERGEM'))
 print('  produtos:    %d' % len(dados['produtos']['produtos']))

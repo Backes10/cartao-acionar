@@ -8,7 +8,7 @@
 // Precisa bater com o VERSAO do sw.js. O diagnóstico mostra os dois lado a
 // lado justamente para o vendedor perceber quando o aparelho está preso numa
 // versão antiga: se divergirem, o service worker ainda não trocou.
-const VERSAO_APP = 'v62';
+const VERSAO_APP = 'v63';
 
 const CHAVE_CONFIG = 'acionar.config';
 const CHAVE_CATALOGO = 'acionar.seguradoras';
@@ -103,8 +103,14 @@ const CONFIG_PADRAO = {
  *  indicação com ele. Por isso a ordem de uma mudança de hospedagem é: trocar
  *  esta linha, publicar, conferir, e SÓ ENTÃO gerar cartão para cliente.
  *
- *  Tem de terminar com barra. */
-const RAIZ_PUBLICA = 'https://backes10.github.io/cartao-acionar/';
+ *  Tem de terminar com barra.
+ *
+ *  Subdomínio próprio, e não uma pasta do site da Acionar: o domínio principal
+ *  é um WordPress, e na mesma origem qualquer plugin dele leria o histórico
+ *  deste app (nome, placa, apólice e WhatsApp de cliente, no localStorage).
+ *  Subdomínio também deixa trocar de hospedagem só pelo DNS, sem mexer no
+ *  endereço que já está congelado nos QR. Ver servidor/INSTALACAO-HESTIA.md. */
+const RAIZ_PUBLICA = 'https://cartao.acionarseguros.com.br/';
 
 const RAIZ_LINK = RAIZ_PUBLICA + 't/#';
 
@@ -172,12 +178,23 @@ function chaveDoNome(nome) {
     .toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-/** O código desta cliente: o que já existe, ou um novo, gravado no aparelho.
+/* Códigos sorteados para a prévia e ainda não gravados, por chaveDoNome().
+ *
+ *  A prévia é redesenhada a cada pausa na digitação, e antes cada redesenho
+ *  GRAVAVA um código: digitar "Maria" deixava no aparelho, para sempre, um
+ *  código para "M", outro para "Ma", outro para "Mar"... Agora a prévia só
+ *  reserva o código em memória, e ele é gravado quando o cartão sai de fato
+ *  (gravarIndicacao, chamado de registrarHistorico). */
+const codigosProvisorios = new Map();
+
+/** O código desta cliente: o que já existe, ou um novo, reservado para ela.
  *
  *  Sorteado e guardado, e não derivado do nome. Código derivado seria a mesma
  *  função aplicada a um conjunto pequeno de nomes brasileiros: quem tivesse o
  *  código poderia testar nomes até achar o que bate, e o nome da cliente
- *  vazaria pelo próprio código. Sorteado, ele não diz nada a quem o vê. */
+ *  vazaria pelo próprio código. Sorteado, ele não diz nada a quem o vê.
+ *
+ *  Não grava nada: ver codigosProvisorios. */
 function codigoDeIndicacao(nome) {
   const chave = chaveDoNome(nome);
   if (!chave) return '';
@@ -185,7 +202,9 @@ function codigoDeIndicacao(nome) {
   for (const [codigo, reg] of Object.entries(mapa)) {
     if (chaveDoNome(reg && reg.nome) === chave) return codigo;
   }
+  if (codigosProvisorios.has(chave)) return codigosProvisorios.get(chave);
 
+  const reservados = new Set(codigosProvisorios.values());
   let codigo = '';
   // Sorteio criptográfico e não Math.random: o código é o que atribui a
   // indicação, e sequência previsível deixaria alguém reivindicar a de outro.
@@ -193,19 +212,27 @@ function codigoDeIndicacao(nome) {
     const bytes = new Uint8Array(6);
     crypto.getRandomValues(bytes);
     const candidato = Array.from(bytes, (b) => ALFABETO_CODIGO[b % ALFABETO_CODIGO.length]).join('');
-    if (!mapa[candidato]) codigo = candidato;
+    if (!mapa[candidato] && !reservados.has(candidato)) codigo = candidato;
   }
-  if (!codigo) return '';
+  if (codigo) codigosProvisorios.set(chave, codigo);
+  return codigo;
+}
 
+/** Grava a tradução código → nome. Chamado quando o cartão sai do aparelho:
+ *  daí em diante o código circula na imagem e precisa ser traduzível. */
+function gravarIndicacao(codigo, nome) {
+  if (!codigo || !chaveDoNome(nome)) return;
+  const mapa = lerIndicacoes();
+  if (mapa[codigo]) return;
   mapa[codigo] = { nome: String(nome).trim(), em: new Date().toISOString().slice(0, 10) };
   try {
     localStorage.setItem(CHAVE_INDICACOES, JSON.stringify(mapa));
-  } catch (_) {
-    // Sem espaço para gravar, é melhor não pôr QR nenhum no cartão do que pôr
-    // um código que este aparelho não vai saber traduzir depois.
-    return '';
+    codigosProvisorios.delete(chaveDoNome(nome));
+  } catch (erro) {
+    // Não derruba o envio, mesmo motivo do registrarHistorico. A reserva fica
+    // em memória, e o próximo envio para a mesma cliente tenta gravar de novo.
+    console.warn('não consegui gravar o código de indicação', erro);
   }
-  return codigo;
 }
 
 /** De quem é este código? Usado quando chega a mensagem "Vim por indicação". */
@@ -312,7 +339,10 @@ const elFaltando = [];
    ========================================================================== */
 
 function formatarTelBR(valor) {
-  const d = String(valor || '').replace(/\D/g, '').slice(0, 11);
+  // O 55 do país sai antes de cortar em 11. Sem isso, "+55 51 99999-8888"
+  // colado no campo virava "(55) 51999-9988": o corte comia o fim do número e
+  // o wa.me abria conversa com outra pessoa. semPais() mora em comum.js.
+  const d = semPais(String(valor || '').replace(/\D/g, '')).slice(0, 11);
   if (d.length <= 2) return d;
   if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
   if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
@@ -2662,7 +2692,14 @@ function textoBuscavel(item) {
 }
 
 function registrarHistorico(cartao) {
-  const itens = lerHistorico().filter((i) => i.nomeContato !== cartao.nomeContato);
+  gravarIndicacao(cartao.codigoIndicacao, cartao.segurado);
+  // Reenviar o mesmo cartão substitui a linha, em vez de duplicá-la. Mas o
+  // nome do contato sozinho não identifica o cartão: no residencial ele é
+  // "Seguro Residencial - Casa", e o cartão da segunda cliente com casa
+  // apagava o da primeira. O segurado entra na comparação.
+  const mesmoCartao = (i) => i.nomeContato === cartao.nomeContato
+    && chaveDoNome(i.dados && i.dados.segurado) === chaveDoNome(cartao.segurado);
+  const itens = lerHistorico().filter((i) => !mesmoCartao(i));
   itens.unshift({
     nomeContato: cartao.nomeContato,
     produtoId: cartao.produtoId,
@@ -3911,6 +3948,9 @@ async function iniciar() {
 
   el.btnPng?.addEventListener('click', () => {
     if (!estado.artefatos || !estado.artefatos.pngBlob) return;
+    // A imagem leva o QR: o código passa a circular e tem de ficar gravado.
+    const c = estado.artefatos.cartao;
+    if (c) gravarIndicacao(c.codigoIndicacao, c.segurado);
     baixar(estado.artefatos.pngBlob, estado.artefatos.nomePng);
     statusEnvio('Imagem baixada.', 'ok');
   });

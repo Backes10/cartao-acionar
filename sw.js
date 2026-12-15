@@ -18,7 +18,7 @@
  * MEXEU EM QUALQUER ARQUIVO DA CASCA? Suba o número do VERSAO abaixo.
  */
 
-const VERSAO = 'acionar-v62';
+const VERSAO = 'acionar-v63';
 
 const CASCA = [
   '.',
@@ -96,14 +96,23 @@ self.addEventListener('fetch', (evento) => {
 
   // Casca: cache na hora, rede por trás para a próxima abertura.
   //
-  // ignoreSearch porque o build carimba a versão no endereço ("app.js?v=v38")
-  // para o HTML nunca puxar um JavaScript de outra versão. Sem ignorar a
-  // query, o endereço carimbado não casaria com o "app.js" guardado e o app
-  // não abriria sem sinal na primeira vez. Não há risco de servir versão
-  // errada: cada VERSAO tem seu próprio cache, e o anterior é apagado no
-  // activate — dentro de uma versão o carimbo é sempre o mesmo.
+  // O build carimba a versão nos endereços ("app.js?v=v63"), aqui na CASCA e
+  // no HTML, para o HTML nunca puxar um JavaScript de outra versão.
+  //
+  // Endereço carimbado é IMUTÁVEL: o app.js?v=v63 é o da v63 para sempre. Ele
+  // sai do cache e não é revalidado. Revalidar era o que estragava o cache: o
+  // servidor ignora o ?v= e responde o arquivo ATUAL, que ia ser guardado sob
+  // o endereço da versão anterior. Cache de uma versão com arquivo de outra é
+  // o HTML novo rodando JS velho, e um addEventListener nulo derruba o app.
+  //
+  // Carimbado e fora do cache (HTML novo pedindo o JS novo ao service worker
+  // velho) vai à rede, que é onde a versão nova está. Só sem rede ele cai no
+  // mesmo arquivo de outro carimbo, que é melhor que nada para abrir offline.
+  const carimbado = url.searchParams.has('v');
   evento.respondWith(
-    caches.match(requisicao, { ignoreSearch: true }).then((emCache) => {
+    caches.match(requisicao, { ignoreSearch: !carimbado }).then((emCache) => {
+      if (emCache && carimbado) return emCache;
+
       // 'reload' aqui pela mesma razão do install: sem ele a busca de fundo
       // pode ser respondida pelo cache HTTP com o arquivo antigo, e a correção
       // publicada nunca entra — o app se atualizaria para ele mesmo.
@@ -118,7 +127,9 @@ self.addEventListener('fetch', (evento) => {
       evento.waitUntil(daRede);
 
       if (emCache) return emCache;
-      return daRede.then((r) => r || caches.match('index.html'));
+      return daRede.then((r) => r
+        || caches.match(requisicao, { ignoreSearch: true })
+          .then((c) => c || caches.match('index.html')));
     })
   );
 });
