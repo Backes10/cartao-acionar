@@ -18,15 +18,15 @@
  * MEXEU EM QUALQUER ARQUIVO DA CASCA? Suba o número do VERSAO abaixo.
  */
 
-const VERSAO = 'acionar-v63';
+const VERSAO = 'acionar-v64';
 
 const CASCA = [
   '.',
   'index.html',
-  'styles.css?v=v63',
-  'comum.js?v=v63',
-  'qr.js?v=v63',
-  'app.js?v=v63',
+  'styles.css?v=v64',
+  'comum.js?v=v64',
+  'qr.js?v=v64',
+  'app.js?v=v64',
   'manifest.webmanifest',
   'assets/logo-acionar.png',
   'assets/icone-192.png',

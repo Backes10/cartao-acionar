@@ -1,5 +1,6 @@
 {
   "_leia_me": "Definicao dos produtos. Para mudar o nome que o cliente ve na agenda, edite 'templateNome'. Campos entre {chaves} sao substituidos pelos dados do formulario. '@vigencia' e um campo calculado (inicio a fim).",
+  "_detalhes_do_cartao": "Cada item de 'detalhes' vira um rotulo e um valor na imagem, em duas colunas. 'prefixo' entra na frente se o vendedor nao o digitou ('R$ '). 'sufixo' entra atras so quando o valor e um numero puro: '20' vira '20 dias', mas '20 dias' ou '7 dias + 3 de bonus' ficam como estao.",
   "_textos_do_produto": "Chaves opcionais que trocam o vocabulario de seguro quando o produto nao e seguro: 'rotuloFornecedor' e 'rotuloFornecedorPlural' (Seguradora/Administradora), 'rotuloTitular' (Segurado/Consorciado), 'rotuloResumo', 'tituloTelefones' (o cabecalho do bloco de telefones na imagem), 'instrucaoAgenda' (a frase da mensagem do WhatsApp) e 'avisoSemFornecedor'. Sem elas, valem os textos de seguro.",
   "_tipos_de_campo": "texto | dinheiro | data | placa | textarea | select. O 'select' exige a lista em 'opcoes'.",
   "ordem": ["auto", "moto", "residencial", "vida", "empresarial", "consorcio"],
@@ -11,7 +12,7 @@
       "eyebrow": "SEGURO AUTO",
       "templateNome": "Seguro Auto - {marca} {modelo} {placa}",
       "tituloCartao": "{marca} {modelo}",
-      "subtituloCartao": "Placa {placa}",
+      "subtituloCartao": "Placa {placa} · {ano}",
       "resumoCurto": "Auto - {marca} {modelo} {ano}",
       "campos": [
         { "id": "segurado", "label": "Segurado", "tipo": "texto", "placeholder": "João da Silva", "obrigatorio": true, "largura": "full" },
@@ -28,11 +29,12 @@
         { "id": "extras", "label": "Coberturas em destaque", "tipo": "textarea", "placeholder": "Vidros, faróis e lanternas\nProteção a terceiros", "largura": "full" }
       ],
       "detalhes": [
+        { "label": "Segurado", "campo": "segurado" },
         { "label": "Apólice", "campo": "apolice" },
         { "label": "Vigência", "campo": "@vigencia" },
         { "label": "Franquia", "campo": "franquia", "prefixo": "R$ " },
-        { "label": "Carro reserva", "campo": "carroReserva" },
-        { "label": "Guincho até", "campo": "guincho" }
+        { "label": "Carro reserva", "campo": "carroReserva", "sufixo": " dias" },
+        { "label": "Guincho até", "campo": "guincho", "sufixo": " km" }
       ]
     },
 
@@ -43,7 +45,7 @@
       "eyebrow": "SEGURO MOTO",
       "templateNome": "Seguro Moto - {marca} {modelo} {placa}",
       "tituloCartao": "{marca} {modelo}",
-      "subtituloCartao": "Placa {placa}",
+      "subtituloCartao": "Placa {placa} · {ano}",
       "resumoCurto": "Moto - {marca} {modelo} {ano}",
       "campos": [
         { "id": "segurado", "label": "Segurado", "tipo": "texto", "placeholder": "João da Silva", "obrigatorio": true, "largura": "full" },
@@ -59,10 +61,11 @@
         { "id": "extras", "label": "Coberturas em destaque", "tipo": "textarea", "placeholder": "Roubo e furto\nProteção a terceiros", "largura": "full" }
       ],
       "detalhes": [
+        { "label": "Segurado", "campo": "segurado" },
         { "label": "Apólice", "campo": "apolice" },
         { "label": "Vigência", "campo": "@vigencia" },
         { "label": "Franquia", "campo": "franquia", "prefixo": "R$ " },
-        { "label": "Guincho até", "campo": "guincho" }
+        { "label": "Guincho até", "campo": "guincho", "sufixo": " km" }
       ]
     },
 
@@ -86,6 +89,7 @@
         { "id": "extras", "label": "Coberturas e serviços", "tipo": "textarea", "placeholder": "Incêndio, raio e explosão\nDanos elétricos\nChaveiro e encanador 24h", "largura": "full" }
       ],
       "detalhes": [
+        { "label": "Segurado", "campo": "segurado" },
         { "label": "Apólice", "campo": "apolice" },
         { "label": "Vigência", "campo": "@vigencia" },
         { "label": "Franquia", "campo": "franquia", "prefixo": "R$ " }
@@ -136,6 +140,7 @@
         { "id": "extras", "label": "Coberturas e serviços", "tipo": "textarea", "placeholder": "Incêndio e danos elétricos\nRoubo de bens\nPerda de faturamento", "largura": "full" }
       ],
       "detalhes": [
+        { "label": "Responsável", "campo": "segurado" },
         { "label": "Apólice", "campo": "apolice" },
         { "label": "Vigência", "campo": "@vigencia" },
         { "label": "Franquia", "campo": "franquia", "prefixo": "R$ " }
@@ -192,13 +197,14 @@
         { "id": "extras", "label": "Observações", "tipo": "textarea", "placeholder": "Seguro prestamista incluso\nLance embutido permitido", "largura": "full" }
       ],
       "detalhes": [
+        { "label": "Consorciado", "campo": "segurado" },
         { "label": "Crédito", "campo": "credito", "prefixo": "R$ " },
         { "label": "Parcela", "campo": "parcela", "prefixo": "R$ " },
         { "label": "Vencimento", "campo": "vencimento", "prefixo": "Todo dia " },
-        { "label": "Prazo", "campo": "prazo" },
+        { "label": "Prazo", "campo": "prazo", "sufixo": " meses" },
         { "label": "Assembleia", "campo": "assembleia", "prefixo": "Todo dia " },
-        { "label": "Taxa de adm.", "campo": "taxaAdm" },
-        { "label": "Fundo de reserva", "campo": "fundoReserva" }
+        { "label": "Taxa de adm.", "campo": "taxaAdm", "sufixo": "%" },
+        { "label": "Fundo de reserva", "campo": "fundoReserva", "sufixo": "%" }
       ]
     }
   }

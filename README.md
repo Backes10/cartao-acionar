@@ -129,9 +129,12 @@ pela mão: menu do navegador → Configurações do site → o endereço → Exc
 
 ## Como publicar
 
-**O push no `main` é o botão de publicar.** O servidor da Acionar confere o GitHub a cada 5
-minutos e, havendo commit novo, copia a pasta `docs/` para o ar sozinho
-(`servidor/cartao-acionar-atualizar.sh`, rodando no Cron do Hestia). Então:
+**O push no `main` é o botão de publicar.** O `main` é produção. O servidor da Acionar confere
+o GitHub a cada 5 minutos e, havendo commit novo, publica a pasta `docs/` sozinho. Quem faz
+isso é o atualizador que o Henrique administra no servidor (`/opt/cartao-acionar/`, com
+backup e rollback), e não o `servidor/cartao-acionar-atualizar.sh` daqui, que ficou só como
+registro. O handoff técnico do servidor está em `fontes/handoff-infra-servidor-2026-12-17.md`,
+fora do git. Então:
 
 ```bash
 python build.py
@@ -144,11 +147,17 @@ git add -A && git commit -m "o que mudou" && git push
 Em até 5 minutos está em `https://cartao.acionarseguros.com.br/`, e os vendedores veem a faixa
 *"Tem versão nova do app — Recarregar"*. O mesmo push atualiza a cópia do GitHub Pages.
 
-O servidor **recusa** publicar, e o site fica como estava, quando o `app.js` grava outro
-endereço no cartão, quando as versões do `sw.js` e do `app.js` divergem, ou quando aparece um
-tipo de arquivo fora do previsto. O motivo fica em `~/.cartao-acionar/registro.log`, na conta
-do servidor. **Para desfazer uma versão ruim, publique uma nova (v65) com o código anterior.**
-Não volte o número da versão.
+O servidor **recusa** publicar, e o site fica como estava, quando a versão fere o contrato
+combinado com ele: arquivo obrigatório faltando, extensão ou nome de arquivo fora do padrão,
+JSON inválido, `RAIZ_PUBLICA` diferente de `'https://cartao.acionarseguros.com.br/'` escrito
+exatamente assim, ou as versões do `sw.js` e do `app.js` divergindo. **O `build.py` confere
+as mesmas regras e recusa antes**, então um push que passou pelo build não deve ser recusado
+lá. Se uma versão não aparecer em 10 minutos, quem vê o motivo é o Henrique, nos registros do
+servidor.
+
+**Apagar um arquivo de `docs/` apaga em produção**: o atualizador remove o que saiu do pacote.
+**Para desfazer uma versão ruim, publique uma nova (v65) com o código anterior.** Não volte o
+número da versão: o rollback do servidor não alcança o cache dos celulares.
 
 O `build.py` gera três coisas:
 

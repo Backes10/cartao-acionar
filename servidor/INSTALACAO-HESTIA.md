@@ -1,5 +1,11 @@
 # Cartão Acionar: instalação no servidor da Acionar (Hestia CP + Cloudflare)
 
+> **Registro histórico. A instalação foi concluída em 17/12/2026**, e o Henrique seguiu um
+> desenho próprio, mais isolado: um usuário Linux só para o Cartão e um atualizador
+> administrativo em `/opt/cartao-acionar/`, com validação, backup e rollback. Ele substitui o
+> script do passo 6. O handoff técnico dele está em `fontes/`, fora do git, porque descreve o
+> interior do servidor. Este guia fica como registro do que foi pedido.
+
 - **Para:** Henrique, que administra o servidor
 - **De:** Jorge Backes
 - **Versão do pacote:** está no nome do zip (`cartao-acionar-site-v63.zip` = versão 63)
@@ -188,6 +194,8 @@ public_html/
 ```
 
 ### 6. Atualização automática pelo GitHub
+
+> Substituído no servidor real pelo atualizador do Henrique (ver a nota no topo).
 
 Com isto você **não precisa mais ser acionado** a cada correção. O código do app está num
 repositório público do GitHub ([Backes10/cartao-acionar](https://github.com/Backes10/cartao-acionar)),

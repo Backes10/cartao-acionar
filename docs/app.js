@@ -8,7 +8,7 @@
 // Precisa bater com o VERSAO do sw.js. O diagnóstico mostra os dois lado a
 // lado justamente para o vendedor perceber quando o aparelho está preso numa
 // versão antiga: se divergirem, o service worker ainda não trocou.
-const VERSAO_APP = 'v63';
+const VERSAO_APP = 'v64';
 
 const CHAVE_CONFIG = 'acionar.config';
 const CHAVE_CATALOGO = 'acionar.seguradoras';
@@ -415,7 +415,8 @@ function aplicarTemplate(template, dados) {
   return texto
     .replace(/\s{2,}/g, ' ')
     .trim()
-    .replace(/[-–—•|,]+\s*$/, '')
+    // O "·" entra na lista para "Placa {placa} · {ano}" sem ano sair "Placa ABC1D23 ·".
+    .replace(/[-–—•·|,]+\s*$/, '')
     .trim();
 }
 
@@ -691,10 +692,20 @@ function vigenciaTexto(dados) {
   return ini || fim || '';
 }
 
+/** O valor de um detalhe como vai na imagem.
+ *
+ *  O sufixo ("dias", "km") só entra em número puro. O formulário sugeria
+ *  "15 dias" e "400 km", mas o vendedor digita "20" e "500", e o cartão saía
+ *  "CARRO RESERVA 20", que o cliente não sabe se é dia, km ou reais. Quem
+ *  digitou com a unidade, ou escreveu outra coisa, fica como digitou. O
+ *  prefixo ("R$ ") segue a mesma ideia ao contrário: não entra duas vezes. */
 function valorDetalhe(detalhe, dados) {
   const bruto = detalhe.campo === '@vigencia' ? vigenciaTexto(dados) : String(dados[detalhe.campo] ?? '').trim();
   if (!bruto) return '';
-  return (detalhe.prefixo || '') + bruto;
+  const prefixo = detalhe.prefixo || '';
+  const comPrefixo = prefixo && bruto.toUpperCase().startsWith(prefixo.trim().toUpperCase())
+    ? bruto : prefixo + bruto;
+  return detalhe.sufixo && /^\d+([.,]\d+)?$/.test(bruto) ? comPrefixo + detalhe.sufixo : comPrefixo;
 }
 
 function montarCartao() {
@@ -1469,7 +1480,11 @@ async function desenharCartao(cartao) {
   ctx.fillStyle = destaque;
   ctx.font = fnt(800, 25);
   textoEspacado(ctx, cartao.eyebrow, PAD, y, 3.4);
-  y += 40;
+  // Da linha de base do "SEGURO AUTO" até a do título. Eram 40, mas as
+  // maiúsculas do título (58px) sobem uns 42 acima da linha de base, e o ícone
+  // do carro 48: título e ícone subiam por cima do rótulo, em qualquer
+  // aparelho. 60 deixa uns 12px de ar entre o rótulo e o topo do ícone.
+  y += 60;
 
   if (cartao.titulo) {
     // Ícone à esquerda do título, na altura das maiúsculas. Fica aqui e não

@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
+# HISTÓRICO. NÃO É ESTE QUE PUBLICA EM PRODUÇÃO.
+#
+# Desde 17/12/2026 o servidor usa o atualizador administrado pelo Henrique, em
+# /opt/cartao-acionar/, num usuário Linux só do Cartão, com backup, rollback e
+# validação própria. Ele foi feito a partir deste script, mas mudar este
+# arquivo não muda nada no servidor, e ele não deve ser reinstalado lá. As
+# regras que aquele atualizador confere estão no build.py ("contrato com o
+# servidor da Acionar"). Fica no repositório só como registro.
+#
 # Cartão Acionar: atualiza o site a partir do GitHub.
 #
 # Roda pelo Cron do Hestia, como o usuário dono do domínio, a cada 5 minutos:

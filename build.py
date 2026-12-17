@@ -290,6 +290,55 @@ if v_sw != v_app:
     raise SystemExit('ERRO: sw.js=%s e app.js=%s divergem. O diagnostico vai acusar '
                      'aparelho desatualizado num aparelho recem-atualizado.' % (v_sw, v_app))
 
+# ---- contrato com o servidor da Acionar ----
+# O atualizador do servidor (/opt/cartao-acionar, administrado pelo Henrique)
+# confere cada commit e RECUSA o que fugir destas regras: o site fica parado
+# na versao anterior e so os registros do servidor dizem por que. Conferir
+# aqui, antes do push, e o que evita descobrir isso em producao.
+# Fonte: handoff tecnico de infraestrutura de 17/12/2026, secoes 08 a 10.
+# Mudar alguma destas regras e combinar antes com quem administra o servidor.
+DOMINIO_PRODUCAO = 'cartao.acionarseguros.com.br'
+OBRIGATORIOS = ['index.html', 'sw.js', 'app.js', 'comum.js', 'manifest.webmanifest',
+                'data/seguradoras.json', 't/index.html', 'a/index.html']
+EXTENSOES_SERVIDOR = {'.html', '.js', '.css', '.json', '.webmanifest', '.png', '.jpg',
+                      '.jpeg', '.webp', '.svg', '.ico'}
+problemas = []
+publicaveis = sorted(r for r in esperados if r not in ('CNAME', 'robots.txt'))
+for rel in OBRIGATORIOS:
+    if rel not in esperados:
+        problemas.append('falta %s' % rel)
+for rel in publicaveis:
+    if os.path.splitext(rel)[1].lower() not in EXTENSOES_SERVIDOR:
+        problemas.append('extensao nao aceita pelo servidor: %s' % rel)
+    if len(rel) > 240 or any(not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*', c)
+                             for c in rel.split('/')):
+        problemas.append('nome fora do padrao do servidor (ASCII, sem espaco nem acento): %s' % rel)
+    if rel.endswith(('.json', '.webmanifest')):
+        try:
+            with open(os.path.join(site, rel), encoding='utf-8') as f:
+                json.load(f)
+        except ValueError as erro:
+            problemas.append('JSON invalido em %s: %s' % (rel, erro))
+if len(publicaveis) > 500:
+    problemas.append('%d arquivos, acima do limite de 500' % len(publicaveis))
+with open(os.path.join(site, 'app.js'), encoding='utf-8') as f:
+    js_site = f.read()
+with open(os.path.join(site, 'sw.js'), encoding='utf-8') as f:
+    sw_site = f.read()
+# O validador procura estas tres declaracoes como TEXTO LITERAL, e cada uma
+# uma vez so: aspas duplas, outro espacamento ou uma segunda ocorrencia (num
+# comentario, por exemplo) e o commit e recusado, mesmo com o JS funcionando.
+if js_site.count("RAIZ_PUBLICA = 'https://%s/'" % DOMINIO_PRODUCAO) != 1:
+    problemas.append("app.js precisa ter, uma vez e exatamente assim: "
+                     "RAIZ_PUBLICA = 'https://%s/'" % DOMINIO_PRODUCAO)
+if len(re.findall(r"VERSAO_APP\s*=\s*'v[\w.]+'", js_site)) != 1:
+    problemas.append("app.js precisa ter uma declaracao so de VERSAO_APP = 'vNN'")
+if len(re.findall(r"\bVERSAO\s*=\s*'acionar-v[\w.]+'", sw_site)) != 1:
+    problemas.append("sw.js precisa ter uma declaracao so de VERSAO = 'acionar-vNN'")
+if problemas:
+    raise SystemExit('ERRO: o servidor da Acionar recusaria esta versao:\n  - '
+                     + '\n  - '.join(problemas))
+
 # ---- versao esquecida ----
 # O servidor da Acionar publica sozinho o docs/ de cada push (ver
 # servidor/cartao-acionar-atualizar.sh). Mudar o app SEM subir a versao e o
