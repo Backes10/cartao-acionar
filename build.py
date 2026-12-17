@@ -22,6 +22,7 @@ numa hospedagem estatica com HTTPS. Veja o README.
 import base64
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -335,6 +336,40 @@ if len(re.findall(r"VERSAO_APP\s*=\s*'v[\w.]+'", js_site)) != 1:
     problemas.append("app.js precisa ter uma declaracao so de VERSAO_APP = 'vNN'")
 if len(re.findall(r"\bVERSAO\s*=\s*'acionar-v[\w.]+'", sw_site)) != 1:
     problemas.append("sw.js precisa ter uma declaracao so de VERSAO = 'acionar-vNN'")
+# O servidor pede senha para o app, mas NAO para as paginas que o cliente e o
+# conhecido abrem. Elas so podem pedir arquivos da lista de abertos: um
+# arquivo fechado ali faria o cliente dar com uma janela de senha ao tocar no
+# link do cartao. A lista e servidor/ABERTOS.txt, combinada com o Henrique.
+with open(os.path.join(RAIZ, 'servidor', 'ABERTOS.txt'), encoding='utf-8') as f:
+    ABERTOS = [l.strip() for l in f if l.strip() and not l.startswith('#')]
+
+
+def esta_aberto(caminho):
+    return any(caminho.startswith(r) if r.endswith('/') else caminho == r for r in ABERTOS)
+
+
+for pagina in ('t/index.html', 'a/index.html', 'c/index.html', 'telefones/index.html',
+               't/pagina.js', 'a/pagina.js'):
+    pasta = '/' + posixpath.dirname(pagina) + '/'
+    if not esta_aberto('/' + pagina):
+        problemas.append('%s precisa ficar fora da senha (servidor/ABERTOS.txt)' % pagina)
+    with open(os.path.join(site, pagina), encoding='utf-8') as f:
+        texto_pagina = f.read()
+    if pagina.endswith('.html'):
+        refs = re.findall(r'(?:src|href)="([^"]+)"', texto_pagina)
+    else:
+        refs = re.findall(r"""['"](\.\./[^'"]+)['"]""", texto_pagina)
+    refs += re.findall(r"""location\.replace\(\s*['"]([^'"]+)['"]""", texto_pagina)
+    for ref in refs:
+        if re.match(r'^(https?:|mailto:|tel:|data:|#)', ref):
+            continue
+        sem_query = ref.split('?')[0].split('#')[0]
+        alvo = posixpath.normpath(posixpath.join(pasta, sem_query))
+        if sem_query.endswith('/'):
+            alvo += '/'
+        if not esta_aberto(alvo):
+            problemas.append('%s pede %s, que fica atras da senha' % (pagina, alvo))
+
 if problemas:
     raise SystemExit('ERRO: o servidor da Acionar recusaria esta versao:\n  - '
                      + '\n  - '.join(problemas))

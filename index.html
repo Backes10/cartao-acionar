@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Cartão Acionar">
 <title>Cartão Acionar</title>
+<!-- O app é da equipe da Acionar, não é para aparecer em busca. As páginas que
+     o cliente abre (t/ e a/) já pedem o mesmo. -->
+<meta name="robots" content="noindex, nofollow">
 <link rel="manifest" href="manifest.webmanifest">
 <!-- o iOS ignora os ícones do manifest ao "Adicionar à Tela de Início" -->
 <link rel="apple-touch-icon" href="assets/icone-192.png">
@@ -30,6 +33,11 @@
 <div id="bannerAtualizacao" class="banner banner--novo" hidden>
   <strong>Tem versão nova do app.</strong>
   <button id="btnAtualizar" class="botao botao--linha" type="button">Recarregar</button>
+</div>
+
+<div id="bannerSenha" class="banner banner--novo" hidden>
+  <strong>Tem versão nova, e o app precisa da senha para baixá-la.</strong>
+  <button id="btnEntrar" class="botao botao--linha" type="button">Digitar a senha</button>
 </div>
 
 <header class="topo">

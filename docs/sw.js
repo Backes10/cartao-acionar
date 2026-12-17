@@ -8,9 +8,9 @@
  * novo no ar e o celular continuava servindo o app antigo, para sempre.
  *
  * Agora:
- *   - casca (html/css/js/ícones): responde do cache na hora E busca por trás
- *     (stale-while-revalidate). Abre rápido, funciona offline, e a correção
- *     entra no cache para a próxima abertura.
+ *   - cada versão tem um cache próprio, preenchido inteiro na instalação. A
+ *     casca sai sempre dele: abre na hora e funciona sem sinal. A correção
+ *     chega como versão nova, que o app descobre perguntando pelo sw.js.
  *   - dados (os JSON): rede primeiro. Telefone de seguradora não pode atrasar.
  *   - a troca só acontece quando o vendedor toca em "Recarregar" no aviso. Sem
  *     isso o app trocaria de versão no meio de um cartão sendo preenchido.
@@ -18,15 +18,21 @@
  * MEXEU EM QUALQUER ARQUIVO DA CASCA? Suba o número do VERSAO abaixo.
  */
 
-const VERSAO = 'acionar-v64';
+const VERSAO = 'acionar-v65';
 
+// A casca sem a qual o app não abre. Ou vem inteira, ou a versão nova não
+// se instala e a anterior continua (ver o install).
 const CASCA = [
   '.',
   'index.html',
-  'styles.css?v=v64',
-  'comum.js?v=v64',
-  'qr.js?v=v64',
-  'app.js?v=v64',
+  'styles.css?v=v65',
+  'comum.js?v=v65',
+  'qr.js?v=v65',
+  'app.js?v=v65'
+];
+
+// Bom ter, mas não vale perder a versão nova por eles.
+const EXTRAS = [
   'manifest.webmanifest',
   'assets/logo-acionar.png',
   'assets/icone-192.png',
@@ -36,21 +42,25 @@ const CASCA = [
 const DADOS = ['data/produtos.json', 'data/seguradoras.json', 'data/campanhas.json'];
 
 self.addEventListener('install', (evento) => {
+  /* A casca vem INTEIRA, ou a versão nova não se instala.
+   *
+   *  Antes valia o que viesse (allSettled): faltando o app.js, a versão nova se
+   *  instalava assim mesmo e, ativada, pedia à rede um arquivo que não tinha.
+   *  Desde que o servidor pede senha isso deixou de ser teórico: o navegador
+   *  esquece a senha quando é fechado, o servidor responde 401 para a casca, e
+   *  a versão nova sairia sem o próprio JavaScript. Agora a instalação falha,
+   *  a versão anterior segue funcionando, e o app avisa que precisa da senha
+   *  (ver pedirSenha em app.js). Ícones, manifest e dados continuam opcionais.
+   *
+   *  `cache: 'reload'` ignora o cache HTTP do navegador: sem ele o cache novo
+   *  podia nascer com arquivos da versão anterior (aconteceu na v39). */
+  const buscar = (cache, url) => cache.add(new Request(url, { cache: 'reload' }));
   evento.waitUntil(
     caches.open(VERSAO)
-      // addAll falha inteiro se um item falhar; ícone faltando não pode derrubar o app.
-      //
-      // `cache: 'reload'` é o detalhe que faltava e que fez o cache v39 nascer
-      // com os arquivos da v38: sem ele, o cache.add busca pelo cache HTTP do
-      // navegador, e o GitHub Pages manda max-age=600. Por dez minutos depois
-      // de publicar, o navegador entrega o app.js antigo sem perguntar ao
-      // servidor — e o service worker guarda esse arquivo velho sob o nome
-      // novo. O aparelho ficava dizendo "cache guardado é v39" enquanto rodava
-      // a v38, e recarregar não adiantava porque o cache novo já estava
-      // envenenado. Com 'reload' a busca ignora o cache HTTP e vai na rede.
-      .then((cache) => Promise.allSettled(
-        [...CASCA, ...DADOS].map((url) => cache.add(new Request(url, { cache: 'reload' })))
-      ))
+      .then((cache) => Promise.all(CASCA.map((url) => buscar(cache, url)))
+        .then(() => Promise.allSettled([...EXTRAS, ...DADOS].map((url) => buscar(cache, url)))))
+      // Não deixa para trás um cache pela metade com o nome da versão.
+      .catch((erro) => caches.delete(VERSAO).then(() => { throw erro; }))
   );
   // Sem skipWaiting aqui de propósito: quem decide a troca é a página, no
   // aviso de atualização. Trocar sozinho deixaria HTML novo rodando JS velho.
@@ -81,6 +91,11 @@ self.addEventListener('fetch', (evento) => {
   const url = new URL(requisicao.url);
   if (url.origin !== self.location.origin) return;
 
+  // "Digitar a senha" (pedirSenha, em app.js): esta navegação TEM de chegar ao
+  // servidor, que é quem pede a senha. Respondida do cache, o navegador nunca
+  // perguntaria nada, e o app continuaria sem conseguir baixar a versão nova.
+  if (requisicao.mode === 'navigate' && url.searchParams.has('entrar')) return;
+
   // Dados: rede primeiro, cache como rede de segurança.
   if (url.pathname.includes('/data/')) {
     evento.respondWith(
@@ -94,41 +109,30 @@ self.addEventListener('fetch', (evento) => {
     return;
   }
 
-  // Casca: cache na hora, rede por trás para a próxima abertura.
+  // Casca: do cache, e só da rede o que ainda não está nele.
   //
-  // O build carimba a versão nos endereços ("app.js?v=v63"), aqui na CASCA e
-  // no HTML, para o HTML nunca puxar um JavaScript de outra versão.
+  // Dentro de uma versão, a casca não muda: cada publicação sobe a VERSAO (o
+  // build.py recusa publicar sem isso), e a versão nova chega pelo install,
+  // inteira, num cache próprio. Por isso não há mais revalidação por trás,
+  // que existiu até a v64. Ela guardava o HTML da versão seguinte no cache da
+  // anterior, e bastava faltar o JavaScript correspondente (sem rede, ou com
+  // o servidor pedindo a senha) para o app abrir HTML novo sem o JS dele.
   //
-  // Endereço carimbado é IMUTÁVEL: o app.js?v=v63 é o da v63 para sempre. Ele
-  // sai do cache e não é revalidado. Revalidar era o que estragava o cache: o
-  // servidor ignora o ?v= e responde o arquivo ATUAL, que ia ser guardado sob
-  // o endereço da versão anterior. Cache de uma versão com arquivo de outra é
-  // o HTML novo rodando JS velho, e um addEventListener nulo derruba o app.
-  //
-  // Carimbado e fora do cache (HTML novo pedindo o JS novo ao service worker
-  // velho) vai à rede, que é onde a versão nova está. Só sem rede ele cai no
-  // mesmo arquivo de outro carimbo, que é melhor que nada para abrir offline.
+  // O build carimba a versão nos endereços ("app.js?v=v65"). Carimbado, só
+  // serve o endereço exato. Sem carimbo, a busca ignora a query, para o "."
+  // da instalação atender "/?algo". Fora do cache vai à rede, e a resposta
+  // fica guardada: são as páginas t/ e a/ e os logos das seguradoras.
   const carimbado = url.searchParams.has('v');
   evento.respondWith(
     caches.match(requisicao, { ignoreSearch: !carimbado }).then((emCache) => {
-      if (emCache && carimbado) return emCache;
-
-      // 'reload' aqui pela mesma razão do install: sem ele a busca de fundo
-      // pode ser respondida pelo cache HTTP com o arquivo antigo, e a correção
-      // publicada nunca entra — o app se atualizaria para ele mesmo.
-      const daRede = fetch(new Request(requisicao.url, { cache: 'reload' }))
+      if (emCache) return emCache;
+      return fetch(new Request(requisicao.url, { cache: 'reload' }))
         .then((resposta) => {
           guardar(requisicao, resposta);
           return resposta;
         })
-        .catch(() => null);
-
-      // waitUntil segura a atualização mesmo quando o cache respondeu primeiro.
-      evento.waitUntil(daRede);
-
-      if (emCache) return emCache;
-      return daRede.then((r) => r
-        || caches.match(requisicao, { ignoreSearch: true })
+        // Sem rede: o mesmo arquivo de outro carimbo, e por último a casca.
+        .catch(() => caches.match(requisicao, { ignoreSearch: true })
           .then((c) => c || caches.match('index.html')));
     })
   );

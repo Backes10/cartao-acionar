@@ -1,0 +1,27 @@
+# O que o servidor da Acionar entrega SEM senha. Todo o resto pede senha.
+#
+# Um caminho por linha, a partir da raiz do site. Terminado em / vale a pasta
+# inteira; sem a barra, só aquele arquivo. Combinado com o Henrique: mudar esta
+# lista é mudar a configuração do servidor, então avise antes.
+#
+# Por que cada um fica aberto:
+#   t/ a/ c/ telefones/   as páginas que o cliente e o conhecido abrem sem conta
+#   data/                 os telefones e a corretora, que essas páginas leem
+#   assets/               o logo dessas páginas, e os ícones da instalação
+#   comum.js              regras de telefone, usadas por essas páginas
+#   sw.js                 para o app descobrir a versão nova mesmo sem a senha
+#                         e então pedi-la (ver pedirSenha em app.js)
+#   manifest.webmanifest  o navegador o busca sem senha para instalar o app
+#   robots.txt            para busca: o servidor o administra
+#   .well-known/          renovação do certificado (Let's Encrypt)
+/t/
+/a/
+/c/
+/telefones/
+/data/
+/assets/
+/comum.js
+/sw.js
+/manifest.webmanifest
+/robots.txt
+/.well-known/

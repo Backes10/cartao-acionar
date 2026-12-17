@@ -8,7 +8,7 @@
 // Precisa bater com o VERSAO do sw.js. O diagnóstico mostra os dois lado a
 // lado justamente para o vendedor perceber quando o aparelho está preso numa
 // versão antiga: se divergirem, o service worker ainda não trocou.
-const VERSAO_APP = 'v64';
+const VERSAO_APP = 'v65';
 
 const CHAVE_CONFIG = 'acionar.config';
 const CHAVE_CATALOGO = 'acionar.seguradoras';
@@ -3772,6 +3772,13 @@ function registrarServiceWorker() {
     location.reload();
   });
 
+  // Voltando da janela de senha: o "?entrar" já cumpriu o papel. Sai do
+  // endereço para não ir parar no atalho de alguém nem num recarregar.
+  const voltouDaSenha = new URLSearchParams(location.search).has('entrar');
+  if (voltouDaSenha) {
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
+
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
     .then((registro) => {
       const avisar = (candidato) => {
@@ -3780,16 +3787,32 @@ function registrarServiceWorker() {
         if (!navigator.serviceWorker.controller) return;
         swEsperando = candidato;
         el.bannerAtualizacao.hidden = false;
+        // Instalou: a senha, se faltava, já foi digitada.
+        if (el.bannerSenha) el.bannerSenha.hidden = true;
         el.btnAtualizar.onclick = () => aplicarAtualizacao(el.btnAtualizar);
       };
 
       if (registro.waiting) avisar(registro.waiting);
+      // Com a senha recém-digitada, a versão nova que esperava por ela já pode
+      // vir. Sem isto, só viria na próxima troca de aplicativo.
+      if (voltouDaSenha) registro.update().catch(() => {});
 
       registro.addEventListener('updatefound', () => {
         const novo = registro.installing;
         if (!novo) return;
+        let instalou = false;
         novo.addEventListener('statechange', () => {
-          if (novo.state === 'installed') avisar(novo);
+          if (novo.state === 'installed') {
+            instalou = true;
+            avisar(novo);
+          }
+          // Morreu antes de instalar: o sw.js novo chegou, mas a casca não.
+          // Com o servidor pedindo senha, é o navegador que a esqueceu. Ver
+          // pedirSenha. (Depois de instalado, "redundant" é só uma versão mais
+          // nova tomando o lugar desta, e não pede nada.)
+          if (novo.state === 'redundant' && !instalou && navigator.serviceWorker.controller) {
+            pedirSenha();
+          }
         });
       });
 
@@ -3827,6 +3850,25 @@ function registrarServiceWorker() {
     .catch((erro) => console.warn('service worker', erro));
 }
 
+/** O servidor pede senha, e o navegador a esqueceu.
+ *
+ *  O app continua abrindo, porque sai inteiro do cache do aparelho. O que para
+ *  é a versão nova: o sw.js fica fora da senha, então o app descobre que ela
+ *  existe, mas a casca está dentro, e a instalação falha. Sem este aviso o
+ *  celular ficaria preso na versão antiga em silêncio, para sempre.
+ *
+ *  O botão navega para "?entrar", que o service worker deixa passar direto
+ *  para o servidor (ver sw.js): é essa navegação que faz o navegador mostrar a
+ *  janela de senha. Na volta, o app procura a versão nova de novo, agora com
+ *  a senha, e aparece o "Tem versão nova — Recarregar". */
+function pedirSenha() {
+  if (!el.bannerSenha || !el.bannerAtualizacao.hidden) return;
+  el.bannerSenha.hidden = false;
+  el.btnEntrar.onclick = () => {
+    location.href = location.pathname + '?entrar=' + Date.now();
+  };
+}
+
 function mostrarErroCarregamento() {
   const local = location.protocol === 'file:';
   el.bannerErro.hidden = false;
@@ -3840,6 +3882,7 @@ function mostrarErroCarregamento() {
 
 async function iniciar() {
   for (const id of ['bannerExemplo', 'bannerExemploTexto', 'bannerErro', 'bannerAtualizacao',
+    'bannerSenha', 'btnEntrar',
     'btnAtualizar', 'topoLogo', 'btnConfig',
     'chipsProduto', 'selSeguradora', 'rotuloSeguradora', 'tituloPasso2',
     'listaTelefones', 'formDados', 'inpWhatsCliente',

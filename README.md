@@ -71,6 +71,26 @@ endereço novo estar no ar e conferido**: o QR fica congelado na imagem.
 O que muda de endereço não vem junto: configuração e histórico ficam guardados por endereço,
 no navegador. No celular, abra o endereço novo, instale de novo e refaça o ⚙.
 
+### O app pede senha; as páginas do cliente, não
+
+Desde a v65 o servidor pede usuário e senha para abrir o app. Antes, qualquer um que tirasse
+o `/t/#porto-seguro` do link do cliente caía no app e gerava cartão com a marca da Acionar.
+Configurações e histórico nunca estiveram expostos (ficam no aparelho de cada um), mas a marca
+estava.
+
+O que fica **aberto**, sem senha, está em `servidor/ABERTOS.txt`: as páginas que o cliente
+e o conhecido abrem (`t/`, `a/`), os dados e logos que elas usam, o `sw.js` e o manifest. O
+resto pede senha. Quem configura é o Henrique, no nginx, a partir dessa lista. **O `build.py`
+recusa** página do cliente que peça arquivo fora dela, porque o cliente daria com uma janela de
+senha ao tocar no link.
+
+O navegador esquece a senha quando é fechado. O app continua abrindo, porque vem do aparelho,
+mas a versão nova não consegue baixar. Aí aparece a faixa *"Tem versão nova, e o app precisa
+da senha para baixá-la — Digitar a senha"*: o vendedor toca, digita, e a versão nova vem.
+
+Para testar com senha no computador: `python servidor/servir-com-senha.py 8125` (ou a
+configuração `site-com-senha` do `.claude/launch.json`). Usuário `acionar`, senha `teste`.
+
 `python build.py` também gera `dist/cartao-acionar.html`, o app inteiro num arquivo só,
 para hospedagem que aceita um arquivo apenas. Essa versão **não** funciona offline nem
 instala como app de verdade — serve para mandar por e-mail ou abrir de um pendrive.
